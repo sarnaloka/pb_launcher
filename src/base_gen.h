@@ -225,9 +225,10 @@ static void on_ask(char *text) {
   }
   draw(1);
 }
+static void kb_open(const char *title, char *buf, int maxlen, int flags, iv_keyboardhandler fn);   /* base.c: teclat de l'Escriptori */
 static void ask(const char *title, const char *initial, void (*fn)(const char *)) {
   askFn = fn; uiModal = 1; snprintf(gk, sizeof(gk), "%s", initial ? initial : "");
-  OpenKeyboard(title, gk, NOTELEN - 20, KBD_NORMAL, on_ask);
+  kb_open(title, gk, NOTELEN - 20, KBD_NORMAL, on_ask);
 }
 static void (*confFn)(void);
 static void on_conf(int b) { uiModal = 0; if (b == 1 && confFn) confFn(); draw(1); }

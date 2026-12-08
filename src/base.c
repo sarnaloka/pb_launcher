@@ -5,8 +5,8 @@
 #include <sys/statvfs.h>
 #include <limits.h>
 
-#define APP_BUILD 13
-#define APP_VERNAME "2.5"
+#define APP_BUILD 14
+#define APP_VERNAME "2.6"
 #define UPD_BASE "https://raw.githubusercontent.com/sarnaloka/pb_launcher/main/"
 #define SYSDIR FLASHDIR "/system/escriptori"
 #define PKGDIR SYSDIR "/packages"
@@ -15,7 +15,7 @@ enum { V_DESK, V_STORE, V_PKG, V_SYSTEM, V_QUICK, V_HOME, V_AVISOS, V_UPDATE, V_
 enum { A_NONE, A_BACK, A_HOME, A_PREV, A_NEXT, A_EXIT, A_APP, A_STORE_REFRESH, A_STORE_ALL, A_PKG, A_PKG_INSTALL, A_PKG_REMOVE,
        A_UPD_CHECK, A_UPD_INSTALL, A_WIFI,
        A_QUICK, A_WIDGET, A_QDARK, A_QLIGHT_SET, A_QWIFI, A_QLIGHT_DN, A_QLIGHT_UP, A_QCLEAN, A_QGO, A_HE_TOGGLE, A_HE_UP, A_HE_DN, A_AVISOS, A_AV_ONE, A_AV_READ, A_AV_CLEAR,
-       A_CFG_GO, A_CFG_FULL, A_FAV_TOGGLE, A_STORE_FILTER, A_ABOUT_UPD,
+       A_CFG_GO, A_CFG_FULL, A_CFG_KBD, A_FAV_TOGGLE, A_STORE_FILTER, A_ABOUT_UPD,
        A_LOOK_THEME, A_LOOK_SIZE, A_LOOK_BG, A_LOOK_CON, A_FONT_PICK, A_DESK_PREV, A_DESK_NEXT,
        A_JOB_CANCEL, A_SYNC_TOGGLE, A_SYNC_CHARGE, A_SYNC_NOW, A_OPEN, A_OPEN_CLOSE, A_OPEN_ALL, A_OPEN_SPLIT,
        A_SPLIT_SWAP, A_SPLIT_SIZE, A_SPLIT_CLOSE, A_PICK_TOP, A_PICK_BOT, A_PICK_GO, A_MON_STOP, A_MON_REFRESH };          /* les accions dels paquets comencen a 100 */
@@ -45,7 +45,7 @@ static void say(const char *m) { pendMsg = m; }
 /* ───────────── aparença: ajustos, tema, fonts i fons ─────────────
    system/config/escriptori_config.txt: refresc, tema (0 clar, 1 fosc), mida (0..3), fons (0 cap, 1 gris, 2 imatge),
    contrast (0 suau, 1 fort) i font (família; buit = la del lector). */
-static int cfgFull = 1, cfgLoaded, cfgTheme, cfgSize = 1, cfgBg = 1, cfgCon, cfgCharge;   /* cfgCharge: sincronitza només carregant */
+static int cfgFull = 1, cfgLoaded, cfgTheme, cfgSize = 1, cfgBg = 1, cfgCon, cfgCharge, cfgKbd;   /* cfgCharge: sincronitza només carregant; cfgKbd: 1 = teclat del PocketBook */
 static char cfgFont[80];
 static void cfg_load(void) {
   FILE *f; char ln[160];
@@ -62,13 +62,14 @@ static void cfg_load(void) {
     else if (!strncmp(ln, "contrast=", 9)) cfgCon = atoi(ln + 9) == 1;
     else if (!strncmp(ln, "font=", 5)) snprintf(cfgFont, sizeof(cfgFont), "%s", ln + 5);
     else if (!strncmp(ln, "nomescarregant=", 15)) cfgCharge = atoi(ln + 15) == 1;
+    else if (!strncmp(ln, "teclat=", 7)) cfgKbd = atoi(ln + 7) == 1;
   }
   fclose(f);
 }
 static void cfg_save(void) {
   FILE *f = fopen(CFG "escriptori_config.txt", "w");
   if (!f) return;
-  fprintf(f, "refresc=%d\ntema=%d\nmida=%d\nfons=%d\ncontrast=%d\nfont=%s\nnomescarregant=%d\n", cfgFull, cfgTheme, cfgSize, cfgBg, cfgCon, cfgFont, cfgCharge);
+  fprintf(f, "refresc=%d\ntema=%d\nmida=%d\nfons=%d\ncontrast=%d\nfont=%s\nnomescarregant=%d\nteclat=%d\n", cfgFull, cfgTheme, cfgSize, cfgBg, cfgCon, cfgFont, cfgCharge, cfgKbd);
   fclose(f);
 }
 /* Paleta del tema (valors que es veuen). En fosc es desa invertida a escPal i la pantalla s'inverteix en acabar de
@@ -1173,7 +1174,7 @@ static void v_config(View *v) {
   cfg_row(yy, rh, 1, "Wi-Fi", (net & NET_WIFIREADY) ? "Connectat" : (net & NET_WIFI) ? "Encès, sense connexió" : "Apagat", (net & NET_WIFIREADY) ? CR_ON : CR_OFF, A_QWIFI, 0);
   ic_signal(U + U / 4 + (U + U / 3) / 2, yy + rh / 2, U + U / 8, wifi_level(), PAL(P_FG), PAL(P_SHADOW), -1);
   y = yy + rh + g;
-  yy = cfg_group(y, "PANTALLA", 3, rh);
+  yy = cfg_group(y, "PANTALLA", 4, rh);
   snprintf(t, sizeof(t), "%s · %s", cfgTheme ? "Fosc" : "Clar", cfgFont[0] ? cfgFont : "font del lector");
   cfg_row(yy, rh, 1, "Aparença", t, CR_CHEV, A_CFG_GO, V_LOOK);
   row_icon(IC_CONTRAST, yy, rh);
@@ -1191,7 +1192,9 @@ static void v_config(View *v) {
   if (cfgFull <= 1) snprintf(t, sizeof(t), "A cada pantalla"); else snprintf(t, sizeof(t), "Cada %d pantalles", cfgFull);
   cfg_row(yy + 2 * rh, rh, 0, "Refresc complet", t, CR_CHEV, A_CFG_FULL, 0);
   row_icon(IC_REFRESH, yy + 2 * rh, rh);
-  y = yy + 3 * rh + g;
+  cfg_row(yy + 3 * rh, rh, 0, "Teclat", cfgKbd ? "El del PocketBook" : "El de l'Escriptori", CR_CHEV, A_CFG_KBD, 0);
+  row_icon(IC_TYPE, yy + 3 * rh, rh);
+  y = yy + 4 * rh + g;
   yy = cfg_group(y, "ESCRIPTORI", 4, rh);
   { int i, n = 0; for (i = 0; i < nHome; i++) if (wl_find(homeKeys[i]) >= 0) n++; snprintf(t, sizeof(t), n == 1 ? "%d widget" : "%d widgets", n); }
   cfg_row(yy, rh, 1, "Inici i widgets", t, CR_CHEV, A_CFG_GO, V_HOME);
@@ -1672,6 +1675,206 @@ static int tick_redraw(void) {
   if (v->mod >= 0) return v->mod < nmods && (mods[v->mod].m->flags & MOD_TICK);
   return v->type == V_DESK;
 }
+/* ───────────── teclat de l'Escriptori ─────────────
+   Substitueix el teclat del PocketBook (OpenKeyboard) a ask() i, des de l'API 9, als paquets (mod.h hi redirigeix
+   OpenKeyboard). És una capa a la part de baix de la pantalla: l'app es continua veient a sobre. Cada tecla només
+   refresca el requadre del text (i la tecla, que s'inverteix en prémer-la) amb el refresc ràpid A2; en tancar-lo, la
+   pantalla es torna a dibuixar sencera. Capes: lletres (amb majúscula d'un sol cop o fixa), accents i símbols.
+   A Configuració es pot tornar al teclat del PocketBook (teclat=1). */
+#ifdef ESC_SIM
+extern int simKbdUi;                                 /* simulador: 0 = l'ordre «kbd» respon sola, com el teclat del sistema */
+#endif
+enum { KB_SHIFT = 1, KB_DEL, KB_L123, KB_LACC, KB_LEFT, KB_RIGHT, KB_SPACE, KB_OK, KB_CANCEL };
+typedef struct { int x, y, w, h, code; char lab[16]; } KbKey;
+static int kbOn, kbLayer, kbShift, kbCaps, kbCur, kbMax, kbPress = -1, kbFirst, kbDraws;
+static char kbBuf[NOTELEN + 8], kbTitle[120], *kbDst; static iv_keyboardhandler kbFn;
+static KbKey kbK[64]; static int kbN;
+static int kbY, kbFx, kbFy, kbFw, kbFh, kbKy, kbLines[64], kbNl;
+static const char *KB_ROWS[3][3] = {
+  { "q w e r t y u i o p", "a s d f g h j k l ç", "z x c v b n m" },
+  { "à è é í ï ò ó ú ü ç", "À È É Í Ï Ò Ó Ú Ü Ç", "· ñ Ñ « » ¡ ¿ ( )" },
+  { "1 2 3 4 5 6 7 8 9 0", "- / : ; € & @ \" ? !", "% + = * # _ ( )" } };
+static void kb_up(char *o, const char *s) {           /* majúscula d'una lletra (també ç) */
+  if (!strcmp(s, "ç")) { strcpy(o, "Ç"); return; }
+  strcpy(o, s); if (o[0] >= 'a' && o[0] <= 'z' && !o[1]) o[0] = (char)(o[0] - 32);
+}
+static void kb_layout(void) {
+  int m = U / 3, gap = U / 5, kh = 2 * U, r, i, H0 = SH;
+  double uw = (SW - 2 * m - 9.0 * gap) / 10.0;
+  H0 = scrSH;
+  kbY = H0 - (2 * U + U / 4) - (4 * U) - 4 * (kh + gap) - U;            /* barra del títol + text + 4 files de tecles */
+  kbFx = m; kbFy = kbY + 2 * U + U / 4; kbFw = SW - 2 * m; kbFh = 4 * U;
+  kbKy = kbFy + kbFh + U / 2;
+  kbN = 0;
+  for (r = 0; r < 3; r++) {                                              /* tres files de caràcters */
+    char row[80], *tok, *save = NULL; double off = 0, w1 = 1;
+    int y = kbKy + r * (kh + gap);
+    snprintf(row, sizeof(row), "%s", KB_ROWS[kbLayer][r]);
+    if (r == 2) {                                                        /* majúscules (lletres) i esborrar */
+      if (kbLayer == 0) { w1 = 1.5; kbK[kbN] = (KbKey){ m, y, (int)(1.5 * (uw + gap) - gap), kh, KB_SHIFT, "" }; kbN++; off = 1.5; }
+      else { w1 = (10.0 - 1.5) / 9.0; off = 0; }
+    }
+    for (tok = strtok_r(row, " ", &save); tok && kbN < 60; tok = strtok_r(NULL, " ", &save)) {
+      double ww = r == 2 && kbLayer != 0 ? w1 : 1;
+      KbKey *k = &kbK[kbN++];
+      k->x = m + (int)(off * (uw + gap)); k->y = y; k->w = (int)(ww * (uw + gap) - gap); k->h = kh; k->code = 0;
+      if (kbLayer == 0 && (kbShift || kbCaps)) kb_up(k->lab, tok); else snprintf(k->lab, sizeof(k->lab), "%s", tok);
+      off += ww;
+    }
+    if (r == 2) { kbK[kbN] = (KbKey){ m + (int)(off * (uw + gap)), y, SW - m - (m + (int)(off * (uw + gap))), kh, KB_DEL, "" }; kbN++; }
+  }
+  {                                                                      /* fila de baix */
+    static const struct { double w; int code; const char *lab; } B[] = { { 1.25, KB_L123, "" }, { 1.25, KB_LACC, "" }, { 1, KB_LEFT, "" }, { 2.5, KB_SPACE, "espai" }, { 1, KB_RIGHT, "" }, { 1, 0, "," }, { 1, 0, "'" }, { 1, 0, "." } };
+    double off = 0; int y = kbKy + 3 * (kh + gap);
+    for (i = 0; i < 8; i++) {
+      KbKey *k = &kbK[kbN++];
+      k->x = m + (int)(off * (uw + gap)); k->y = y; k->w = i == 7 ? SW - m - k->x : (int)(B[i].w * (uw + gap) - gap); k->h = kh; k->code = B[i].code;
+      snprintf(k->lab, sizeof(k->lab), "%s", B[i].code == KB_L123 ? (kbLayer == 2 ? "abc" : "123") : B[i].code == KB_LACC ? (kbLayer == 1 ? "abc" : "àé") : B[i].lab);
+      off += B[i].w;
+    }
+  }
+  {                                                                      /* Cancel·la i D'acord, a la barra del títol */
+    int bh = 2 * U - U / 4, bw = 4 * U + U / 2, by = kbY + (2 * U + U / 4 - bh) / 2 + U / 8;
+    kbK[kbN++] = (KbKey){ SW - m - bw, by, bw, bh, KB_OK, "D'acord" };
+    kbK[kbN++] = (KbKey){ SW - m - 2 * bw - U / 3, by, bw, bh, KB_CANCEL, "Cancel·la" };
+  }
+}
+/* línies del text tal com es veuen al requadre: talla per paraules (o pel mig si una paraula no hi cap) */
+static int kb_width(int a, int b) { char t[NOTELEN + 8]; int n = b - a; if (n <= 0) return 0; memcpy(t, kbBuf + a, (size_t)n); t[n] = 0; return StringWidth(t); }
+static int kb_next(int i) { i++; while (kbBuf[i] && ((unsigned char)kbBuf[i] & 0xC0) == 0x80) i++; return i; }
+static int kb_prev(int i) { if (i <= 0) return 0; i--; while (i > 0 && ((unsigned char)kbBuf[i] & 0xC0) == 0x80) i--; return i; }
+static void kb_wrap(int tw) {
+  int s = 0, len = (int)strlen(kbBuf);
+  SetFont(fText, PAL(P_FG)); kbNl = 0;
+  while (kbNl < 63) {
+    int e = s, sp = -1, j;
+    kbLines[kbNl++] = s;
+    if (s >= len) break;
+    for (j = s; j < len; j = kb_next(j)) { if (kb_width(s, kb_next(j)) > tw) break; if (kbBuf[j] == ' ') sp = j; e = kb_next(j); }
+    if (e >= len) break;
+    s = sp >= s ? sp + 1 : (e > s ? e : kb_next(s));
+  }
+  kbLines[kbNl] = len;
+}
+static int kb_lh(void) { int h = fText ? fText->size * 13 / 10 : U; return h < U ? U : h; }
+static void kb_field(void) {
+  int pad = U / 3, tw = kbFw - 2 * pad - 6, lh = kb_lh(), vis = (kbFh - 2 * pad) / lh, cl = 0, first, i, y;
+  (FillArea)(kbFx, kbFy, kbFw, kbFh, PAL(P_TILE));     /* tot el rectangle: amb el tema fosc s'inverteix sencer */
+  rcard(kbFx, kbFy, kbFw, kbFh, U / 3, 3, PAL(P_FG), PAL(P_CARD));
+  kb_wrap(tw);
+  for (i = 0; i < kbNl; i++) if (kbCur >= kbLines[i] && (kbCur < kbLines[i + 1] || i == kbNl - 1)) cl = i;
+  first = cl - vis + 1; if (first < 0) first = 0;
+  SetFont(fText, PAL(P_FG));
+  for (i = first, y = kbFy + pad; i < kbNl && i < first + vis; i++, y += lh) {
+    char t[NOTELEN + 8]; int n = kbLines[i + 1] - kbLines[i];
+    memcpy(t, kbBuf + kbLines[i], (size_t)n); t[n] = 0;
+    (DrawTextRect)(kbFx + pad, y, tw + 6, lh, t, ALIGN_LEFT | VALIGN_MIDDLE);
+    if (i == cl) { int cx = kbFx + pad + kb_width(kbLines[i], kbCur); (FillArea)(cx, y + lh / 8, 3, lh - lh / 4, PAL(P_FG)); }
+  }
+  if (!kbBuf[0]) { SetFont(fText, PAL(P_SUB)); (DrawTextRect)(kbFx + pad + 10, kbFy + pad, tw, lh, "Escriu aquí", ALIGN_LEFT | VALIGN_MIDDLE); }
+}
+static void kb_key(int i, int pressed) {
+  KbKey *k = &kbK[i]; int special = k->code && k->code != KB_SPACE && k->code != KB_OK && k->code != KB_CANCEL, on = (k->code == KB_SHIFT && (kbShift || kbCaps)) || (k->code == KB_OK);
+  int bg = pressed || on ? PAL(P_FG) : special ? PAL(P_LINE) : PAL(P_CARD), fg = pressed || on ? PAL(P_CARD) : PAL(P_FG), s = k->h / 2;
+  (FillArea)(k->x, k->y, k->w, k->h, PAL(P_TILE));
+  rfill(k->x, k->y, k->w, k->h, k->code == KB_OK || k->code == KB_CANCEL ? k->h / 2 : U / 4, bg);
+  if (k->code == KB_SHIFT) { ic_path(IC_UP, k->x + (k->w - s) / 2, k->y + (k->h - s) / 2, s, kbCaps ? 3.2 : 2.2, fg, bg); if (kbCaps) (FillArea)(k->x + (k->w - s) / 2, k->y + k->h - k->h / 5, s, 3, fg); }
+  else if (k->code == KB_DEL) ic_path(IC_BACK, k->x + (k->w - s) / 2, k->y + (k->h - s) / 2, s, 2.4, fg, bg);
+  else if (k->code == KB_LEFT) ic_path(IC_BACK, k->x + (k->w - s) / 2, k->y + (k->h - s) / 2, s, 2.2, fg, bg);
+  else if (k->code == KB_RIGHT) ic_path(IC_FORWARD, k->x + (k->w - s) / 2, k->y + (k->h - s) / 2, s, 2.2, fg, bg);
+  else { SetFont(k->code == KB_OK || k->code == KB_CANCEL || k->code == KB_SPACE || k->code == KB_L123 || k->code == KB_LACC ? fBold : fBig, fg); (DrawTextRect)(k->x, k->y, k->w, k->h, k->lab, ALIGN_CENTER | VALIGN_MIDDLE); }
+}
+static void kb_keys(void) {                           /* les tecles (no els botons del títol, que no canvien) */
+  int i; (FillArea)(0, kbKy - U / 4, SW, scrSH - kbKy + U / 4, PAL(P_TILE));
+  for (i = 0; i < kbN; i++) if (kbK[i].code != KB_OK && kbK[i].code != KB_CANCEL) kb_key(i, 0);
+}
+static void kb_paint(void) {                         /* tot el panell (també des de render, per sobre de l'app) */
+  kb_layout();
+  (FillArea)(0, kbY - 3, SW, 3, PAL(P_FG));
+  (FillArea)(0, kbY, SW, scrSH - kbY, PAL(P_TILE));
+  SetFont(fBold, PAL(P_FG)); (DrawTextRect)(U / 3, kbY, SW - 10 * U, 2 * U + U / 4, kbTitle, ALIGN_LEFT | VALIGN_MIDDLE | DOTS);
+  kb_field(); kb_keys();
+  { int i; for (i = 0; i < kbN; i++) if (kbK[i].code == KB_OK || kbK[i].code == KB_CANCEL) kb_key(i, 0); }
+}
+static void kb_upd(int x, int y, int w, int h, int fast) {
+  if (escDark) (InvertArea)(x, y, w, h);
+  if (fast) DynamicUpdateA2(x, y, w, h); else PartialUpdate(x, y, w, h);
+}
+static void kb_close(int ok) {
+  iv_keyboardhandler fn = kbFn; char *dst = kbDst; int before = kbDraws;
+  kbOn = 0; uiModal = 0; kbFn = NULL;
+  if (ok && dst) { memcpy(dst, kbBuf, strlen(kbBuf) + 1); }
+  if (fn) fn(ok ? dst : NULL);
+  if (!kbOn && kbDraws == before) draw(1);           /* si la resposta no ha redibuixat, es treu el teclat de la pantalla */
+}
+static void kb_insert(const char *s) {
+  int n = (int)strlen(s), len = (int)strlen(kbBuf);
+  if (len + n > kbMax) return;
+  memmove(kbBuf + kbCur + n, kbBuf + kbCur, (size_t)(len - kbCur + 1));
+  memcpy(kbBuf + kbCur, s, (size_t)n); kbCur += n;
+}
+/* toc al teclat: retorna 1 si l'ha tractat (amb el teclat obert, tots) */
+static int kb_event(int type, int x, int y) {
+  int i, k = -1;
+  if (!kbOn) return 0;
+  if (type != EVT_POINTERDOWN && type != EVT_POINTERUP) return 1;
+  for (i = 0; i < kbN; i++) if (x >= kbK[i].x - 4 && x < kbK[i].x + kbK[i].w + 4 && y >= kbK[i].y - 4 && y < kbK[i].y + kbK[i].h + 4) { k = i; break; }
+  if (type == EVT_POINTERDOWN) {                     /* resposta immediata: la tecla s'inverteix */
+    if (k >= 0) { kbPress = k; kb_key(k, 1); kb_upd(kbK[k].x, kbK[k].y, kbK[k].w, kbK[k].h, 1); }
+    return 1;
+  }
+  if (kbPress >= 0 && kbPress != k && kbPress < kbN) { kb_key(kbPress, 0); kb_upd(kbK[kbPress].x, kbK[kbPress].y, kbK[kbPress].w, kbK[kbPress].h, 1); }
+  kbPress = -1;
+  if (k < 0) {
+    if (x >= kbFx && x < kbFx + kbFw && y >= kbFy && y < kbFy + kbFh) {    /* toc al text: hi posa el cursor */
+      int pad = U / 3, lh = kb_lh(), vis = (kbFh - 2 * pad) / lh, cl = 0, first, li, j, best, bd = 1 << 30;
+      for (i = 0; i < kbNl; i++) if (kbCur >= kbLines[i] && (kbCur < kbLines[i + 1] || i == kbNl - 1)) cl = i;
+      first = cl - vis + 1; if (first < 0) first = 0;
+      li = first + (y - kbFy - pad) / lh; if (li < first) li = first; if (li >= kbNl) li = kbNl - 1;
+      SetFont(fText, PAL(P_FG));
+      best = kbLines[li];
+      for (j = kbLines[li]; ; j = kb_next(j)) {
+        int d = abs(kbFx + pad + kb_width(kbLines[li], j) - x);
+        if (d < bd) { bd = d; best = j; }
+        if (j >= kbLines[li + 1] || !kbBuf[j]) break;
+      }
+      kbCur = best; kb_field(); kb_upd(kbFx, kbFy, kbFw, kbFh, 1);
+    }
+    return 1;
+  }
+  switch (kbK[k].code) {
+    case KB_OK: kb_close(1); return 1;
+    case KB_CANCEL: kb_close(0); return 1;
+    case KB_SHIFT: if (kbCaps) kbCaps = kbShift = 0; else if (kbShift) { kbCaps = 1; kbShift = 0; } else kbShift = 1; break;
+    case KB_L123: kbLayer = kbLayer == 2 ? 0 : 2; break;
+    case KB_LACC: kbLayer = kbLayer == 1 ? 0 : 1; break;
+    case KB_DEL: if (kbCur > 0) { int p = kb_prev(kbCur); memmove(kbBuf + p, kbBuf + kbCur, strlen(kbBuf + kbCur) + 1); kbCur = p; } break;
+    case KB_LEFT: kbCur = kb_prev(kbCur); break;
+    case KB_RIGHT: if (kbBuf[kbCur]) kbCur = kb_next(kbCur); break;
+    case KB_SPACE: kb_insert(" "); if (kbShift) { kbShift = 0; kb_layout(); kb_field(); kb_keys(); kb_upd(0, kbFy, SW, scrSH - kbFy, 1); return 1; } break;
+    default: kb_insert(kbK[k].lab); if (kbShift) kbShift = 0; else { kb_field(); kb_key(k, 0); kb_upd(kbFx, kbFy, kbFw, kbFh, 1); kb_upd(kbK[k].x, kbK[k].y, kbK[k].w, kbK[k].h, 1); return 1; }
+  }
+  /* canvi de capa o de majúscules: es tornen a dibuixar les tecles; si no, només el text i la tecla */
+  if (kbK[k].code == KB_SHIFT || kbK[k].code == KB_L123 || kbK[k].code == KB_LACC || !kbK[k].code) { kb_layout(); kb_field(); kb_keys(); kb_upd(0, kbFy, SW, scrSH - kbFy, 1); }
+  else { kb_field(); kb_key(k, 0); kb_upd(kbFx, kbFy, kbFw, kbFh, 1); kb_upd(kbK[k].x, kbK[k].y, kbK[k].w, kbK[k].h, 1); }
+  return 1;
+}
+static void kb_open(const char *title, char *buf, int maxlen, int flags, iv_keyboardhandler fn) {
+  int inp = inPane;
+  cfg_load();
+#ifdef ESC_SIM
+  if (!simKbdUi) { (OpenKeyboard)(title, buf, maxlen, flags, fn); return; }
+#endif
+  if (cfgKbd == 1 || !buf || maxlen < 2) { (OpenKeyboard)(title, buf, maxlen, flags, fn); return; }
+  if (inp >= 0) pane_leave();
+  kbOn = 1; uiModal = 1; kbFn = fn; kbDst = buf; kbMax = (maxlen < NOTELEN ? maxlen : NOTELEN) - 1; kbLayer = 0; kbCaps = 0; kbPress = -1; kbFirst = 1;
+  snprintf(kbTitle, sizeof(kbTitle), "%s", title ? title : "");
+  snprintf(kbBuf, (size_t)kbMax + 1, "%s", buf); kbCur = (int)strlen(kbBuf);
+  kbShift = !kbBuf[0];                               /* la primera lletra, en majúscula */
+  kb_paint();
+  kb_upd(0, kbY - 3, SW, scrSH - kbY + 3, 0);
+  if (inp >= 0) pane_enter(inp);
+}
 static void render_view(View *v);
 /* Vista d'un paquet a pantalla completa (sense barra d'estat): escriptori_fullscreen. Mai a la pantalla dividida. */
 static int view_full(View *v) {
@@ -1698,6 +1901,7 @@ static void render(void) {
     if (!(v->mod < 0 && (v->type == V_DESK || v->type == V_SPLIT)) && !view_full(v)) footer(v->page);
     if (v->page == before) break;
   }
+  if (kbOn) { int ia = inPane; if (ia >= 0) pane_leave(); kb_paint(); if (ia >= 0) pane_enter(ia); }
   if (escDark) InvertArea(0, 0, SW, SH);
   if (quick_open()) quick_dim();
 }
@@ -1725,6 +1929,7 @@ static void render_view(View *v) {
 }
 static void draw(int full) {
   static int nfull; int inp = inPane;
+  kbDraws++;
   if (inp >= 0) pane_leave();
   render(); cfg_load();
   /* full: 1 = canvi de pantalla (refresc complet cada cfgFull pantalles), 2 = sempre complet */
@@ -1828,6 +2033,7 @@ static void act(int a, int arg) {
     case A_AV_READ: { int i; for (i = 0; i < nAv; i++) av[i].read = 1; avisos_save(); draw(0); } break;
     case A_AV_CLEAR: nAv = 0; avisos_save(); draw(0); break;
     case A_CFG_GO: push_view(-1, arg, 0, 0, 0, NULL); draw(1); break;
+    case A_CFG_KBD: cfgKbd = !cfgKbd; cfg_save(); draw(0); break;
     case A_CFG_FULL: cfgFull = cfgFull <= 1 ? 3 : cfgFull == 3 ? 5 : cfgFull == 5 ? 10 : 1; cfg_save(); draw(0); break;
     case A_FAV_TOGGLE: {
       const char *k = app_key(arg); int p = fav_pos(k);
@@ -1919,6 +2125,12 @@ static int mod_raw_event(int type, int par1, int par2) {
 }
 static int handler(int type, int par1, int par2) {
   int i;
+  if (kbOn && (type == EVT_POINTERUP || type == EVT_POINTERDOWN || type == EVT_POINTERMOVE || type == EVT_POINTERDRAG || type == EVT_POINTERLONG || type == EVT_POINTERHOLD || type == EVT_MTSYNC)) return kb_event(type, par1, par2);
+  if (kbOn && type == EVT_KEYPRESS) {                /* enrere tanca el teclat; les tecles de pàgina mouen el cursor */
+    if (par1 == IV_KEY_BACK) kb_close(0);
+    else if (par1 == IV_KEY_PREV || par1 == IV_KEY_NEXT) { kbCur = par1 == IV_KEY_PREV ? kb_prev(kbCur) : (kbBuf[kbCur] ? kb_next(kbCur) : kbCur); kb_field(); kb_upd(kbFx, kbFy, kbFw, kbFh, 1); }
+    return 1;
+  }
   if (mod_raw_event(type, par1, par2)) return 1;
   switch (type) {
     case EVT_INIT:
@@ -1931,7 +2143,7 @@ static int handler(int type, int par1, int par2) {
       host_fonts(); host.pal = escPal; host.icon_fg = PAL(P_FG); host.icon_bg = PAL(P_CARD); host.update = upd_region;
       host.pages = &pages; host.add_hit = add_hit; host.button = button; host.header = header; host.redraw = draw; host.push = h_push; host.pop = h_pop;
       host.say = say; host.ask = ask; host.confirm = confirm; host.net_get = net_get_t; host.notify = avisos_add; host.status_changed = sb_refresh; host.front = h_front; host.on_unload = h_on_unload;
-      host.oy = 0; host.fetch = h_fetch; host.bg_register = bg_register; host.busy = h_busy;
+      host.oy = 0; host.fetch = h_fetch; host.bg_register = bg_register; host.busy = h_busy; host.keyboard = kb_open;
       bg_load(); bg_register("cataleg", "Catàleg de paquets", 24 * 60, bg_catalog);
       depth = 1; memset(&stack[0], 0, sizeof(View)); stack[0].type = V_DESK; stack[0].mod = -1;
       mkdir(SYSDIR, 0777); mkdir(PKGDIR, 0777);

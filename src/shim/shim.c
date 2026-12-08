@@ -4,7 +4,7 @@
 #include "inkview.h"
 #include "afm.h"
 typedef struct { char kind; int x, y, w, h, color, size, bold, flags; char text[700]; char *data; } Op;
-static Op ops[40000]; static int nops; static const ifont *cur; static int curColor; static iv_handler H; static char pendingKbd[100];
+static Op ops[40000]; static int nops; static const ifont *cur; static int curColor; static iv_handler H; static char pendingKbd[100]; int simKbdUi;
 static int updates; static int dlgBtn = 2;
 int ScreenWidth(void) { return 1072; } int ScreenHeight(void) { return 1448; }
 void ClearScreen(void) { int i; for (i = 0; i < nops; i++) { free(ops[i].data); ops[i].data = NULL; } nops = 0; }
@@ -122,6 +122,7 @@ void InkViewMain(iv_handler h) { char ln[300]; H = h; h(EVT_INIT, 0, 0); h(EVT_S
     else if (sscanf(ln, "polls %d", &x) == 1) { for (i = 0; i < x; i++) tm_run(0); }
     else if (sscanf(ln, "key %d", &x) == 1) h(EVT_KEYPRESS, x, 0);
     else if (!strncmp(ln, "kbd ", 4)) snprintf(pendingKbd, sizeof(pendingKbd), "%s", ln + 4);
+    else if (sscanf(ln, "kbdui %d", &x) == 1) simKbdUi = x;        /* 1 = el teclat de l'Escriptori es veu i es toca */
     else if (sscanf(ln, "dlg %d", &x) == 1) dlgBtn = x;
     else if (!strncmp(ln, "shot ", 5)) shot(ln + 5);
     else if (!strcmp(ln, "tick")) tm_run(1);

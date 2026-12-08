@@ -1,5 +1,5 @@
-13
-211096
-f16ffad1
-Versió 2.5: els paquets poden ocupar tota la pantalla, sense la barra d'estat (el Lector nou ho fa servir per llegir), i les descàrregues grans (més de 20 MB) ja mostren bé el percentatge. A la Botiga, el Lector 7, amb el menú de lectura del Kobalt. Després d'actualitzar, surt i torna a obrir l'Escriptori.
-2.5
+14
+219300
+e466f313
+Versió 2.6: teclat propi de l'Escriptori, més ràpid (només refresca el text i la tecla), amb accents catalans, símbols i cursor; el fan servir totes les apps. Si cal, a Configuració › Teclat es pot tornar al del PocketBook. Després d'actualitzar, surt i torna a obrir l'Escriptori.
+2.6

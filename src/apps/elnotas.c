@@ -16,7 +16,7 @@ enum {
   A_MONTH, A_DAY, A_DAYSTEP, A_NEWEVENT, A_EVENT, A_E_TITLE, A_E_TIME, A_E_DAY, A_E_DEL,
   A_RTOGGLE, A_WEEK, A_NEWROUT, A_ROUT, A_R_RENAME, A_R_GOAL, A_R_DEL, A_EXPORT, A_IMPORT, A_ZOOM, A_TODAY,
   A_NEWDIA, A_D_ADD, A_D_CELL, A_D_NODE, A_D_CANCEL, A_D_MENU, A_P_TEXT, A_P_DONE, A_P_MOVE, A_P_LINK, A_P_DEL, A_P_REL,
-  A_R2_LABEL, A_R2_DIR, A_R2_SWAP, A_R2_DEL, A_DM_RENAME, A_DM_DEL, A_DM_CTX
+  A_R2_LABEL, A_R2_DIR, A_R2_SWAP, A_R2_DEL, A_DM_RENAME, A_DM_DEL, A_DM_CTX, A_E_NOTIME, A_R_NOGOAL
 };
 enum { TAB_NOTES, TAB_CAL, TAB_ROUT };
 #define STORE CFG "escriptori_elnotas.json"            /* les dades del lector, en format de còpia */
@@ -1144,7 +1144,9 @@ static void v_event(View *v) {
   snprintf(sub, sizeof(sub), "%s · %s", dl, gs(ev, "time") ? gs(ev, "time") : "tot el dia");
   header(ti, sub);
   button(x, y, w, bh, "Canvia el títol", 0, A_E_TITLE, 0); y += bh + U / 2;
-  button(x, y, w, bh, gs(ev, "time") ? "Canvia l'hora" : "Posa-hi hora", 0, A_E_TIME, 0); y += bh + U / 2;
+  if (gs(ev, "time")) { int bw = (w - U / 3) / 2; button(x, y, bw, bh, "Canvia l'hora", 0, A_E_TIME, 0); button(x + bw + U / 3, y, bw, bh, "Tot el dia", 0, A_E_NOTIME, 0); }
+  else button(x, y, w, bh, "Posa-hi hora", 0, A_E_TIME, 0);
+  y += bh + U / 2;
   button(x, y, w, bh, "Canvia el dia", 0, A_E_DAY, 0); y += bh + U / 2;
   button(x, y, w, bh, "Esborra l'esdeveniment", 0, A_E_DEL, 0);
 }
@@ -1174,7 +1176,9 @@ static void v_routine(View *v) {
   }
   y += U / 2;
   button(x, y, w, bh, "Canvia el nom", 0, A_R_RENAME, 0); y += bh + U / 2;
-  button(x, y, w, bh, "Objectiu setmanal", 0, A_R_GOAL, 0); y += bh + U / 2;
+  if (goal) { int bw = (w - U / 3) / 2; button(x, y, bw, bh, "Objectiu setmanal", 0, A_R_GOAL, 0); button(x + bw + U / 3, y, bw, bh, "Sense objectiu", 0, A_R_NOGOAL, 0); }
+  else button(x, y, w, bh, "Objectiu setmanal", 0, A_R_GOAL, 0);
+  y += bh + U / 2;
   button(x, y, w, bh, "Esborra la rutina", 0, A_R_DEL, 0);
 }
 
@@ -1404,7 +1408,7 @@ static void on_ev_time(const char *t) {
   if (strchr(p, ':') || strchr(p, '.') || strchr(p, 'h')) { if (sscanf(p, "%d%*[:.h]%d", &h, &m) < 1) h = -1; }
   else if (strlen(p) <= 2) h = atoi(p); else if (strlen(p) <= 4) { h = atoi(p) / 100; m = atoi(p) % 100; }
   snprintf(o, sizeof(o), "%02d:%02d", h < 0 ? 0 : h, m);
-  if (h < 0 || h > 23 || m < 0 || m > 59 || !valid_time(o)) { say("Escriu l'hora com 9:30 o 21:00. Deixa-ho buit si és per a tot el dia."); return; }
+  if (h < 0 || h > 23 || m < 0 || m > 59 || !valid_time(o)) { say("Escriu l'hora com 9:30 o 21:00."); return; }
   { J *v = jget(ev, "time"); if (v) jset(ev, "time", jstr(o)); else {               /* la web la posa entre day i title */
       int i; for (i = 0; i < ev->n && strcmp(ev->k[i], "day"); i++) ;
       jpush(ev, "time", jstr(o));
@@ -1441,7 +1445,7 @@ static void on_goal(const char *t) {
   snprintf(buf, sizeof(buf), "%s", t); p = trim(buf);
   if (!*p) { if (!jget(r, "weeklyGoal")) return; jdel(r, "weeklyGoal"); stamp(r); db_save(); draw(1); return; }
   g = atoi(p);
-  if (g < 1 || g > 7) { say("L'objectiu és un nombre de dies de l'1 al 7. Deixa-ho buit per treure'l."); return; }
+  if (g < 1 || g > 7) { say("L'objectiu és un nombre de dies de l'1 al 7."); return; }
   if (jget(r, "weeklyGoal")) jset(r, "weeklyGoal", jnum(g));
   else {                                                 /* la web el posa just després de days */
     int i, k; jpush(r, "weeklyGoal", jnum(g));
@@ -1572,7 +1576,9 @@ static void mod_action(View *v, int a, int arg) {
     case A_NEWEVENT: curDay = v->b; ask("Títol de l'esdeveniment", "", on_new_event); break;
     case A_EVENT: push(V_EVENT, arg, 0, 0, NULL); break;
     case A_E_TITLE: curEvent = v->a; ask("Títol de l'esdeveniment", gsd(ent(K_EVENT, rid(v->a)), "title"), on_ev_title); break;
-    case A_E_TIME: curEvent = v->a; ask("Hora (p. ex. 9:30; buit = tot el dia)", gsd(ent(K_EVENT, rid(v->a)), "time"), on_ev_time); break;
+    case A_E_TIME: curEvent = v->a; ask("Hora (p. ex. 9:30)", gsd(ent(K_EVENT, rid(v->a)), "time"), on_ev_time); break;
+    case A_E_NOTIME: { J *ev = ent(K_EVENT, rid(v->a)); if (!ev || !jget(ev, "time")) break; jdel(ev, "time"); stamp(ev); db_save(); draw(0); break; }
+    case A_R_NOGOAL: { J *r = ent(K_ROUTINE, rid(v->a)); if (!r || !jget(r, "weeklyGoal")) break; jdel(r, "weeklyGoal"); stamp(r); db_save(); draw(0); break; }
     case A_E_DAY: {
       static char init[16]; int y, m, d; curEvent = v->a; dcivil(dparse(gs(ent(K_EVENT, rid(v->a)), "day")), &y, &m, &d);
       snprintf(init, sizeof(init), "%d/%d/%d", d, m, y); ask("Dia (dd/mm/aaaa)", init, on_ev_day); break;
@@ -1591,7 +1597,7 @@ static void mod_action(View *v, int a, int arg) {
     case A_R_GOAL: {
       static char init[8]; J *r = ent(K_ROUTINE, rid(v->a)); curRoutine = v->a;
       if (jget(r, "weeklyGoal")) snprintf(init, sizeof(init), "%d", (int)gn(r, "weeklyGoal", 0)); else init[0] = 0;
-      ask("Dies a la setmana (1-7; buit = cap)", init, on_goal); break;
+      ask("Dies a la setmana (de l'1 al 7)", init, on_goal); break;
     }
     case A_R_DEL: { static char m[300]; curRoutine = v->a; snprintf(m, sizeof(m), "S'esborrarà la rutina «%s» amb tots els dies marcats.", gsd(ent(K_ROUTINE, rid(v->a)), "name")); confirm("Esborra la rutina", m, "Esborra", on_del_rout); break; }
     case A_EXPORT: do_export(); break;

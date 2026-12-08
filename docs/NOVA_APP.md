@@ -167,3 +167,16 @@ Tot això només existeix si `H->api >= 6`; comprova-ho abans d'usar-ho.
 - Els botons de pàgina del lector (i les fletxes del sistema) continuen canviant `v->page` dins de `pages`; el Lector en
   fa servir tres (0, 1, 2) per saber cap on volia anar i torna a posar `v->page = 1`.
 - Un paquet que ho necessiti declara `api = 8` al `Module`. Vegeu `src/apps/lector.c` (`v_book` i `v_menu`).
+
+## Teclat de l'Escriptori (ESC_API 9)
+
+- El sistema té teclat propi: una capa a la part de baix de la pantalla (l'app es continua veient), amb lletres, accents
+  catalans i símbols, cursor (fletxes, tecles de pàgina o tocant el text) i refresc ràpid (A2) només del text i de la tecla.
+  En tancar-lo es redibuixa la pantalla sencera, tret que la resposta ja ho hagi fet.
+- `ask()` ja el fa servir a tots els paquets, sense recompilar-los. Els que criden `OpenKeyboard` directament el fan servir
+  quan es recompilen: `mod.h` redirigeix `OpenKeyboard` a `H->keyboard` (mateixos arguments) si `H->api >= 9`, i si no, al
+  teclat del PocketBook.
+- A Configuració › Pantalla › Teclat la persona pot tornar al teclat del PocketBook (`teclat=1` a `escriptori_config.txt`).
+- Com abans, `ask()` no crida la funció si el text queda buit: per «treure» un valor, posa-hi un botó.
+- Simulador: l'ordre `kbd text` continua responent sola; amb `kbdui 1` el teclat es dibuixa i les tecles es toquen
+  (`tap a`, `tap espai`, `tap D'acord`; vegeu `test/tour_teclat.cmd`).

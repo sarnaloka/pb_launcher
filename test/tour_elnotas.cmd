@@ -48,6 +48,9 @@ tap Metge
 kbd 9.30
 tap Posa-hi hora
 shot e17.txt
+tap Tot el dia
+shot e17b.txt
+tap Posa-hi hora
 xy 62 149
 shot e18.txt
 xy 62 149

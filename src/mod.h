@@ -11,8 +11,8 @@
 #include <dirent.h>
 #include <sys/stat.h>
 
-#define ESC_API 8                  /* 3 = notify, status_changed; 4 = front, on_unload; 5 = paleta, icon_fg/bg, update; 6 = oy (pantalla dividida), fetch, bg_register, busy;
-                                      7 = exportacions escriptori_event i escriptori_reload; 8 = escriptori_fullscreen (vegeu base.c). Els paquets declaren ESC_API_MIN i comproven H->api */
+#define ESC_API 9                  /* 3 = notify, status_changed; 4 = front, on_unload; 5 = paleta, icon_fg/bg, update; 6 = oy (pantalla dividida), fetch, bg_register, busy;
+                                      7 = exportacions escriptori_event i escriptori_reload; 8 = escriptori_fullscreen (vegeu base.c); 9 = keyboard (teclat de l'Escriptori). Els paquets declaren ESC_API_MIN i comproven H->api */
 #define ESC_API_MIN 2
 #define MOD_TICK 1                 /* el paquet vol redibuixar-se cada minut */
 #define NOTELEN 400
@@ -52,6 +52,10 @@ typedef struct Host {
   void (*bg_register)(const char *id, const char *title, int every_min, void (*start)(void));
       /* sincronització automàtica: start() es crida al fil principal quan toca (i amb «Sincronitza ara»); hi pots cridar fetch */
   void (*busy)(const char *id, const char *state);                       /* el paquet fa feina de fons (p. ex. un servidor) o ja no (NULL): surt al monitor */
+  /* només si host->api >= 9 */
+  void (*keyboard)(const char *title, char *buf, int maxlen, int flags, iv_keyboardhandler fn);
+      /* teclat de l'Escriptori (o el del PocketBook, si la persona ho tria a Configuració); mateixos arguments que OpenKeyboard.
+         Els paquets no el criden: mod.h redirigeix OpenKeyboard cap aquí. */
 } Host;
 /* Ranura de la barra d'estat: un indicador petit. width() retorna l'amplada en píxels (0 = ara no es mostra);
    draw() el dibuixa dins el rectangle x,y,w,h amb el color fg sobre el fons PAL(P_BG) (des de l'API 5; abans, la barra era negra).
@@ -261,6 +265,11 @@ static UNUSED void ic_arrow(int cx, int y, int h, int down, int col) {
 static UNUSED void esc_update(int x, int y, int w, int h) { if (H->api >= 5 && H->update) H->update(x, y, w, h); else PartialUpdate(x, y, w, h); }
 #define PartialUpdate esc_update
 static UNUSED char *net_get(const char *url, int *len) { return H->net_get(url, len, 25); }
+/* OpenKeyboard → el teclat de l'Escriptori (API 9); en un sistema anterior, el del PocketBook */
+static UNUSED void esc_keyboard(const char *title, char *buf, int maxlen, int flags, iv_keyboardhandler fn) {
+  if (H && H->api >= 9 && H->keyboard) H->keyboard(title, buf, maxlen, flags, fn); else (OpenKeyboard)(title, buf, maxlen, flags, fn);
+}
+#define OpenKeyboard esc_keyboard
 static UNUSED const char *WDAY[7] = { "diumenge", "dilluns", "dimarts", "dimecres", "dijous", "divendres", "dissabte" };
 static UNUSED const char *MONTH[12] = { "de gener", "de febrer", "de març", "d'abril", "de maig", "de juny", "de juliol", "d'agost", "de setembre", "d'octubre", "de novembre", "de desembre" };
 static UNUSED const char *MONTHN[12] = { "Gener", "Febrer", "Març", "Abril", "Maig", "Juny", "Juliol", "Agost", "Setembre", "Octubre", "Novembre", "Desembre" };
