@@ -14,3 +14,4 @@ lector|Lector|7|6357400|214e5405|Biblioteca i lector d'EPUB amb el motor CREngin
 xat|Xat|3|26208|466e6c98|Xat per Wi-Fi amb el mòbil o l'ordinador des del navegador (mateixa xarxa).
 ftp|FTP|3|34464|36bb6a16|Servidor FTP per passar fitxers i llibres entre el lector i l'ordinador o el mòbil (mateixa xarxa).
 doom|Doom|1|395708|b4bcaeaf|El clàssic de tirs (PBDoom), amb controls tàctils. Cal copiar un fitxer WAD a la carpeta «Doom» del lector (serveixen els lliures de Freedoom).
+elnotas|ElNotas|1|95936|571c6ac1|Les notes, el calendari i les rutines de la web ElNotas, amb còpies per passar-les d'anada i tornada.

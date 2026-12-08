@@ -53,6 +53,10 @@
 #define IC_CONTRAST    "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 4v16"
 #define IC_TEXTSIZE    "M3 19l5-13 5 13M4.8 14h6.4M15 19l3-8 3 8M16 16h4"
 
+/* ElNotas: llibreta amb una casella marcada, i diagrama de dos pòsits units */
+#define IC_ELNOTAS     "M6.5 3h11A1.5 1.5 0 0 1 19 4.5v15a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5v-15A1.5 1.5 0 0 1 6.5 3zM8 8.5l1.5 1.5 3-3M14.5 8.5H16M8 13.5h8M8 17h5"
+#define IC_DIAGRAM     "M3.5 4h7v5h-7zM13.5 15h7v5h-7zM7 9v3.5a2.5 2.5 0 0 0 2.5 2.5h4"
+
 /* el temps: núvol gran, núvol petit (a dalt, per posar-hi pluja o neu a sota) i detalls */
 #define IC_WX_CLOUD    "M7 18a4 4 0 0 1-.6-7.96A6 6 0 0 1 17.6 9.1 4.5 4.5 0 0 1 17 18z"
 #define IC_WX_CLOUDS   "M7.75 13.4a3.4 3.4 0 0 1-.51-6.77A5.1 5.1 0 0 1 16.76 5.83 3.83 3.83 0 0 1 16.25 13.4z"
