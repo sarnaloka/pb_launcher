@@ -34,7 +34,7 @@ xy 62 149
 xy 62 149
 tap Idees del viatge
 shot e13.txt
-tap Amplia'l
+tap Amplia
 shot e14.txt
 xy 62 149
 xy 62 149

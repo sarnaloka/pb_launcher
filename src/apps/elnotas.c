@@ -1,6 +1,6 @@
 /* Escriptori — paquet «ElNotas»: les notes d'ElNotas (github.com/IldarTashtekov/ElNotas, llicència ISC) al lector.
    Llegeix i escriu el mateix format de còpia (.json) que la web: notes amb caselles niades, contextos, calendari amb
-   esdeveniments i rutines, i diagrames (només per veure'ls). La còpia porta un fitxer JSON per entitat; el paquet els
+   esdeveniments i rutines, i diagrames amb pòsits i línies. La còpia porta un fitxer JSON per entitat; el paquet els
    conserva sencers (també els camps i fitxers que no coneix) i només toca el que es canvia aquí, com faria la web:
    cada canvi posa updatedAt i una revision nova. Les dades del lector es guarden en el mateix format de còpia. */
 #define ESC_MODULE
@@ -8,13 +8,15 @@
 #include <sys/time.h>
 #include <unistd.h>
 
-enum { V_HOME, V_CTX, V_NOTE, V_LINE, V_NOTEMENU, V_NOTECTX, V_DIAGRAM, V_DAY, V_EVENT, V_ROUTINE, V_DATA, V_CTXMENU };
+enum { V_HOME, V_CTX, V_NOTE, V_LINE, V_NOTEMENU, V_NOTECTX, V_DIAGRAM, V_DAY, V_EVENT, V_ROUTINE, V_DATA, V_CTXMENU, V_NODE, V_REL, V_DIAMENU };
 enum {
   A_TAB = 100, A_DATA, A_OPENCTX, A_NEWCTX, A_OPENITEM, A_NEWNOTE, A_TOGGLE, A_LINE, A_ADDBOX, A_ADDTEXT,
   A_L_EDIT, A_L_BELOW, A_L_CHILD, A_L_CONVERT, A_L_UP, A_L_DOWN, A_L_IN, A_L_OUT, A_L_DEL, A_L_LINK,
   A_NOTEMENU, A_N_RENAME, A_N_DEL, A_N_CTX, A_CTXTOGGLE, A_CTXMENU, A_C_RENAME, A_C_DEL,
   A_MONTH, A_DAY, A_DAYSTEP, A_NEWEVENT, A_EVENT, A_E_TITLE, A_E_TIME, A_E_DAY, A_E_DEL,
-  A_RTOGGLE, A_WEEK, A_NEWROUT, A_ROUT, A_R_RENAME, A_R_GOAL, A_R_DEL, A_EXPORT, A_IMPORT, A_ZOOM, A_TODAY
+  A_RTOGGLE, A_WEEK, A_NEWROUT, A_ROUT, A_R_RENAME, A_R_GOAL, A_R_DEL, A_EXPORT, A_IMPORT, A_ZOOM, A_TODAY,
+  A_NEWDIA, A_D_ADD, A_D_CELL, A_D_NODE, A_D_CANCEL, A_D_MENU, A_P_TEXT, A_P_DONE, A_P_MOVE, A_P_LINK, A_P_DEL, A_P_REL,
+  A_R2_LABEL, A_R2_DIR, A_R2_SWAP, A_R2_DEL, A_DM_RENAME, A_DM_DEL, A_DM_CTX
 };
 enum { TAB_NOTES, TAB_CAL, TAB_ROUT };
 #define STORE CFG "escriptori_elnotas.json"            /* les dades del lector, en format de còpia */
@@ -634,8 +636,10 @@ static int isCtxAll(int r) { return r < 0; }
 static void v_home_notes(View *v, int y) {
   int x = U / 2, w = SW - U, bh = 2 * U + U / 4, bw = (w - U / 3) / 2, rh = 3 * U, per, i, n;
   char sub[120];
+  bw = (w - 2 * (U / 3)) / 3;
   button(x, y, bw, bh, "Nova nota", 1, A_NEWNOTE, -1);
-  button(x + bw + U / 3, y, bw, bh, "Nou context", 0, A_NEWCTX, 0);
+  button(x + bw + U / 3, y, bw, bh, "Nou diagrama", 0, A_NEWDIA, -1);
+  button(x + 2 * (bw + U / 3), y, bw, bh, "Nou context", 0, A_NEWCTX, 0);
   y += bh + U / 2;
   collect_ctxs();
   n = nctxs + 1; per = per_page(y, rh); set_pages(v, n, per);
@@ -789,8 +793,10 @@ static void v_ctx(View *v) {
   snprintf(sub, sizeof(sub), nitems == 1 ? "%d element" : "%d elements", nitems);
   header(c ? gsd(c, "name") : "Totes les notes", sub);
   snprintf(lastTitle, sizeof(lastTitle), "%s", c ? gsd(c, "name") : "Totes les notes");
-  button(x, y, c ? bw : w, bh, "Nova nota", 1, A_NEWNOTE, v->a);
-  if (c) button(x + bw + U / 3, y, bw, bh, "Opcions del context", 0, A_CTXMENU, v->a);
+  if (c) bw = (w - 2 * (U / 3)) / 3;
+  button(x, y, bw, bh, "Nova nota", 1, A_NEWNOTE, v->a);
+  button(x + bw + U / 3, y, bw, bh, "Nou diagrama", 0, A_NEWDIA, v->a);
+  if (c) button(x + 2 * (bw + U / 3), y, bw, bh, "Opcions", 0, A_CTXMENU, v->a);
   y += bh + U / 2;
   if (!nitems) { para(x, y + U / 2, w, 3 * U, "Encara no hi ha res en aquest context."); pages = 1; return; }
   per = per_page(y, rh); set_pages(v, nitems, per);
@@ -905,16 +911,17 @@ static void v_notemenu(View *v) {
     snprintf(d, sizeof(d), "Últim canvi: %02d/%02d/%d a les %02d:%02d", tm->tm_mday, tm->tm_mon + 1, tm->tm_year + 1900, tm->tm_hour, tm->tm_min);
     SetFont(fSmall, PAL(P_SUB)); DrawTextRect(x, y, w, U, d, ALIGN_LEFT | VALIGN_MIDDLE); }
 }
-static void v_notectx(View *v) {
-  J *e = ent(K_NOTE, rid(v->a)); int x = U / 2, w = SW - U, y = TOP, rh = 3 * U, per, i, bh = 2 * U + U / 4;
-  if (!e) { header("ElNotas", "Aquesta nota ja no existeix"); return; }
+static void v_notectx(View *v) {                         /* v->b = 0: una nota; 1: un diagrama */
+  J *e = ent(v->b ? K_DIAGRAM : K_NOTE, rid(v->a)); const char *kind = v->b ? "diagram" : "note";
+  int x = U / 2, w = SW - U, y = TOP, rh = 3 * U, per, i, bh = 2 * U + U / 4;
+  if (!e) { header("ElNotas", v->b ? "Aquest diagrama ja no existeix" : "Aquesta nota ja no existeix"); return; }
   header("Contextos", gsd(e, "name"));
-  button(x, y, w, bh, "Nou context amb aquesta nota", 0, A_NEWCTX, v->a); y += bh + U / 2;
+  button(x, y, w, bh, v->b ? "Nou context amb aquest diagrama" : "Nou context amb aquesta nota", 0, A_NEWCTX, v->a); y += bh + U / 2;
   collect_ctxs();
   if (!nctxs) { para(x, y, w, 3 * U, "Encara no hi ha cap context."); pages = 1; return; }
   per = per_page(y, rh); set_pages(v, nctxs, per);
   for (i = v->page * per; i < nctxs && i < (v->page + 1) * per; i++, y += rh) {
-    int on = ctx_has(ctxs[i], "note", gsd(e, "id"));
+    int on = ctx_has(ctxs[i], kind, gsd(e, "id"));
     ui_card(x, y, w, rh - U / 4, UI_LINE);
     SetFont(fBold, PAL(P_FG)); DrawTextRect(x + U / 2, y, w - 4 * U, rh - U / 4, gsd(ctxs[i], "name"), ALIGN_LEFT | VALIGN_MIDDLE | DOTS);
     ui_toggle(x + w - U / 2 - 3 * U, y + (rh - U / 4 - U - U / 4) / 2, 3 * U, U + U / 4, on);
@@ -922,34 +929,64 @@ static void v_notectx(View *v) {
   }
 }
 
-/* ═══════════════════════════ un diagrama (només per veure) ═══════════════════════════ */
+/* ═══════════════════════════ un diagrama ═══════════════════════════
+   Els pòsits es toquen per obrir-ne el menú. Per posar-ne un de nou o moure'l, el llenç es divideix en caselles i es toca
+   la casella on ha d'anar; per unir-ne dos, es toca el segon. La posició és la del centre del pòsit, com a la web. */
+#define NW 180                                           /* mida aproximada d'un pòsit a la web, en unitats del diagrama */
+#define NH 60
+static int dmode, dNode = -1, dDia = -1;                  /* 0 normal, 1 posa el pòsit nou, 2 mou dNode, 3 uneix dNode amb un altre */
+static char dText[400];
+static double vMinx, vMiny, vS, vOx, vOy; static int vAx, vAy, vAw, vAh, vCell, vCols;
+static J *dia_nodes(J *e) { return go(e, "nodes"); }
+static J *dia_rels(J *e) { return go(e, "relations"); }
+static void dia_changed(J *e) { stamp(e); db_save(); }
 static void v_diagram(View *v) {
-  J *e = ent(K_DIAGRAM, rid(v->a)), *nodes, *rels; int x = U / 2, w = SW - U, y = TOP, bh = 2 * U + U / 4, i, ax, ay, aw, ah, tiles;
-  double minx = 1e18, miny = 1e18, maxx = -1e18, maxy = -1e18, s, ox, oy; const int NW = 180, NH = 60;  /* mida aproximada d'un pòsit a la web */
+  J *e = ent(K_DIAGRAM, rid(v->a)), *nodes, *rels; int x = U / 2, w = SW - U, y = TOP, bh = 2 * U + U / 4, bw = (w - 2 * (U / 3)) / 3, i, ax, ay, aw, ah, tiles;
+  double minx = 1e18, miny = 1e18, maxx = -1e18, maxy = -1e18, s, ox, oy;
   char sub[80];
   if (!e) { header("ElNotas", "Aquest diagrama ja no existeix"); return; }
-  nodes = go(e, "nodes"); rels = go(e, "relations");
-  snprintf(sub, sizeof(sub), "Diagrama · %d pòsits · només per veure", nodes ? nodes->n : 0);
+  if (dDia != v->a || (dmode >= 2 && !jget(dia_nodes(e), rid(dNode)))) { dmode = 0; dDia = v->a; }
+  nodes = dia_nodes(e); rels = dia_rels(e);
+  snprintf(sub, sizeof(sub), "Diagrama · %d %s", nodes ? nodes->n : 0, nodes && nodes->n == 1 ? "pòsit" : "pòsits");
   header(gsd(e, "name"), sub);
   snprintf(lastTitle, sizeof(lastTitle), "Diagrama: %s", gsd(e, "name"));
-  if (!nodes || !nodes->n) { para(x, y, w, 3 * U, "Aquest diagrama no té cap pòsit."); pages = 1; return; }
-  button(x, y, w, bh, v->sel ? "Mostra'l sencer" : "Amplia'l", 0, A_ZOOM, 0);
+  if (!dmode) {
+    button(x, y, bw, bh, "+ Pòsit", 1, A_D_ADD, 0);
+    button(x + bw + U / 3, y, bw, bh, v->sel ? "Sencer" : "Amplia", 0, A_ZOOM, 0);
+    button(x + 2 * (bw + U / 3), y, bw, bh, "Opcions", 0, A_D_MENU, 0);
+  } else {
+    const char *msg = dmode == 1 ? "Toca on vols posar el pòsit." : dmode == 2 ? "Toca on el vols moure." : "Toca el pòsit amb què el vols unir.";
+    ui_card(x, y, w - bw - U / 3, bh, UI_SOLID);
+    SetFont(fBold, PAL(P_ACCFG)); DrawTextRect(x + U / 2, y, w - bw - U / 3 - U, bh, msg, ALIGN_LEFT | VALIGN_MIDDLE | DOTS);
+    button(x + w - bw, y, bw, bh, "Cancel·la", 0, A_D_CANCEL, 0);
+  }
   y += bh + U / 2;
-  for (i = 0; i < nodes->n; i++) {
+  for (i = 0; nodes && i < nodes->n; i++) {
     double px = gn(nodes->v[i], "positionX", 0), py = gn(nodes->v[i], "positionY", 0);
-    if (px - NW / 2 < minx) minx = px - NW / 2; if (px + NW / 2 > maxx) maxx = px + NW / 2;
-    if (py - NH / 2 < miny) miny = py - NH / 2; if (py + NH / 2 > maxy) maxy = py + NH / 2;
+    if (px < minx) minx = px; if (px > maxx) maxx = px;
+    if (py < miny) miny = py; if (py > maxy) maxy = py;
   }
   ax = x; ay = y; aw = w; ah = BOTTOM - y - (v->sel ? U : 0);
+  if (!nodes || !nodes->n) { minx = maxx = miny = maxy = 0; }
+  minx -= NW; maxx += NW; miny -= NH * 2; maxy += NH * 2;  /* marge al voltant per poder-hi posar pòsits */
   s = aw / (maxx - minx); if (ah / (maxy - miny) < s) s = ah / (maxy - miny);
-  if (s > 2.2) s = 2.2;
+  if (s > 1.3) s = 1.3;
   tiles = v->sel ? 2 : 1;
   s *= tiles;
   pages = tiles * tiles; if (v->page >= pages) v->page = 0;
   ox = ax + (aw * tiles - (maxx - minx) * s) / 2 - (v->page % tiles) * aw;
   oy = ay + (ah * tiles - (maxy - miny) * s) / 2 - (v->page / tiles) * ah;
+  vMinx = minx; vMiny = miny; vS = s; vOx = ox; vOy = oy; vAx = ax; vAy = ay; vAw = aw; vAh = ah;
   ui_card(ax - U / 4, ay - U / 4, aw + U / 2, ah + U / 4, UI_SOFT);
   SetClip(ax, ay + ESC_OY, aw, ah);
+  if (dmode == 1 || dmode == 2) {                        /* les caselles on es pot tocar */
+    int r, c;
+    vCell = 2 * U; vCols = aw / vCell;
+    for (r = 0; r < ah / vCell; r++) for (c = 0; c < vCols; c++) {
+      int cx = ax + c * vCell + vCell / 2, cy = ay + r * vCell + vCell / 2;
+      FillArea(cx - 2, cy - 2, 5, 5, PAL(P_SUB));
+    }
+  }
   /* línies entre pòsits, amb la fletxa i l'etiqueta */
   for (i = 0; rels && i < rels->n; i++) {
     J *r = rels->v[i], *a = jget(nodes, gsd(r, "from")), *b = jget(nodes, gsd(r, "to"));
@@ -975,20 +1012,83 @@ static void v_diagram(View *v) {
     }
   }
   /* pòsits */
-  for (i = 0; i < nodes->n; i++) {
-    J *nd = nodes->v[i]; char t[600]; int bw = (int)(NW * s), bhh, cx = (int)(ox + (gn(nd, "positionX", 0) - minx) * s), cy = (int)(oy + (gn(nd, "positionY", 0) - miny) * s), done = gb(nd, "done"), th;
-    ifont *f = s >= 1.3 ? fText : fSmall;
+  for (i = 0; nodes && i < nodes->n; i++) {
+    J *nd = nodes->v[i]; char t[600]; int bw2 = (int)(NW * s), bhh, cx = (int)(ox + (gn(nd, "positionX", 0) - minx) * s), cy = (int)(oy + (gn(nd, "positionY", 0) - miny) * s), done = gb(nd, "done"), th;
+    int sel = dmode >= 2 && !strcmp(gsd(nd, "id"), rid(dNode));
+    ifont *f = s >= 1.1 ? fText : fSmall;
     md_plain(gsd(nd, "text"), t, sizeof(t));
-    if (bw < 3 * U) bw = 3 * U;
-    SetFont(f, done ? PAL(P_SUB) : PAL(P_FG)); th = TextRectHeight(bw - U / 2, t[0] ? t : " ", 0);
-    bhh = th + U / 2; if (bhh < (int)(NH * s)) bhh = (int)(NH * s); if (bhh > 5 * U) bhh = 5 * U;
-    rfill(cx - bw / 2, cy - bhh / 2 + 4, bw, bhh, U / 3, PAL(P_SHADOW));
-    rcard(cx - bw / 2, cy - bhh / 2, bw, bhh, U / 3, 2, done ? PAL(P_LINE) : PAL(P_FG), PAL(P_CARD));
-    if (done) ic_path(IC_CHECK, cx + bw / 2 - U * 3 / 4, cy - bhh / 2 + U / 8, U * 2 / 3, 2.4, PAL(P_SUB), PAL(P_CARD));
+    if (bw2 < 3 * U) bw2 = 3 * U;
+    SetFont(f, done ? PAL(P_SUB) : PAL(P_FG)); th = TextRectHeight(bw2 - U / 2, t[0] ? t : " ", 0);
+    bhh = th + U / 2; if (bhh < (int)(NH * s)) bhh = (int)(NH * s); if (bhh < U + U / 2) bhh = U + U / 2; if (bhh > 5 * U) bhh = 5 * U;
+    rfill(cx - bw2 / 2, cy - bhh / 2 + 4, bw2, bhh, U / 3, PAL(P_SHADOW));
+    rcard(cx - bw2 / 2, cy - bhh / 2, bw2, bhh, U / 3, sel ? 6 : 2, done ? PAL(P_LINE) : PAL(P_FG), PAL(P_CARD));
+    if (done) ic_path(IC_CHECK, cx + bw2 / 2 - U * 3 / 4, cy - bhh / 2 + U / 8, U * 2 / 3, 2.4, PAL(P_SUB), PAL(P_CARD));
     SetFont(f, done ? PAL(P_SUB) : PAL(P_FG));
-    DrawTextRect(cx - bw / 2 + U / 4, cy - bhh / 2 + U / 4, bw - U / 2, bhh - U / 2, t, ALIGN_CENTER | VALIGN_MIDDLE | DOTS);
+    DrawTextRect(cx - bw2 / 2 + U / 4, cy - bhh / 2 + U / 4, bw2 - U / 2, bhh - U / 2, t[0] ? t : "…", ALIGN_CENTER | VALIGN_MIDDLE | DOTS);
+    if (dmode == 0 || dmode == 3) {                      /* el toc, retallat al llenç */
+      int hx0 = cx - bw2 / 2, hy0 = cy - bhh / 2, hx1 = cx + bw2 / 2, hy1 = cy + bhh / 2;
+      if (hx0 < ax) hx0 = ax; if (hy0 < ay) hy0 = ay; if (hx1 > ax + aw) hx1 = ax + aw; if (hy1 > ay + ah) hy1 = ay + ah;
+      if (hx1 > hx0 && hy1 > hy0) add_hit(hx0, hy0, hx1 - hx0, hy1 - hy0, A_D_NODE, ref(gsd(nd, "id")));
+    }
   }
   SetClip(0, 0, SW, ScreenHeight());
+  if (dmode == 1 || dmode == 2) {
+    int r, c;
+    for (r = 0; r < ah / vCell; r++) for (c = 0; c < vCols; c++) add_hit(ax + c * vCell, ay + r * vCell, vCell, vCell, A_D_CELL, r * vCols + c);
+  }
+  if (!nodes || !nodes->n) { SetFont(fText, PAL(P_SUB)); if (!dmode) DrawTextRect(ax + U, ay + ah / 2 - U, aw - 2 * U, 2 * U, "Encara no hi ha cap pòsit. Prem «+ Pòsit» per afegir-ne un.", ALIGN_CENTER | VALIGN_MIDDLE); }
+}
+/* menú d'un pòsit */
+static void v_node(View *v) {
+  J *e = ent(K_DIAGRAM, rid(v->a)), *nd, *rels, *nodes; int x = U / 2, w = SW - U, y = TOP, bh = 2 * U + U / 4, bw = (w - U / 3) / 2, i, th, n = 0; char t[600];
+  if (!e || !(nd = jget(nodes = dia_nodes(e), rid(v->b)))) { header("ElNotas", "Aquest pòsit ja no hi és"); return; }
+  rels = dia_rels(e);
+  header("Pòsit", gsd(e, "name"));
+  md_plain(gsd(nd, "text"), t, sizeof(t));
+  SetFont(fText, PAL(P_FG)); th = TextRectHeight(w - U, t[0] ? t : "(buit)", 0) + U; if (th > 5 * U) th = 5 * U;
+  ui_card(x, y, w, th, UI_SOFT);
+  DrawTextRect(x + U / 2, y + U / 2, w - U, th - U, t[0] ? t : "(buit)", ALIGN_LEFT | VALIGN_TOP | DOTS);
+  y += th + U / 2;
+  button(x, y, bw, bh, "Canvia el text", 1, A_P_TEXT, 0);
+  button(x + bw + U / 3, y, bw, bh, gb(nd, "done") ? "Treu-li la marca" : "Marca'l com a fet", 0, A_P_DONE, 0); y += bh + U / 3;
+  button(x, y, bw, bh, "Mou-lo", 0, A_P_MOVE, 0);
+  button(x + bw + U / 3, y, bw, bh, "Uneix-lo amb un altre", 0, A_P_LINK, 0); y += bh + U / 2;
+  for (i = 0; rels && i < rels->n; i++) {
+    J *r = rels->v[i], *o; int from = !strcmp(gsd(r, "from"), rid(v->b)), to = !strcmp(gsd(r, "to"), rid(v->b)); char a[300], b[300], lab[200];
+    if (!from && !to) continue;
+    if (!n++) { sec(x, y, w, "LÍNIES (TOCA'N UNA PER CANVIAR-LA)"); y += U + U / 8; }
+    if (y + 3 * U > BOTTOM - bh - U / 2) break;
+    o = jget(nodes, gsd(r, from ? "to" : "from"));
+    md_plain(gsd(o, "text"), b, sizeof(b));
+    snprintf(a, sizeof(a), "%s %s", gb(r, "directed") ? (from ? "→" : "←") : "—", b[0] ? b : "(buit)");
+    md_plain(gsd(r, "label"), lab, sizeof(lab));
+    ui_row(x, y, w, 3 * U - U / 4, a, lab[0] ? lab : "Sense etiqueta", NULL, A_P_REL, ref(gsd(r, "id")));
+    y += 3 * U;
+  }
+  button(x, BOTTOM - bh, w, bh, "Esborra el pòsit", 0, A_P_DEL, 0);
+}
+/* menú d'una línia */
+static void v_rel(View *v) {
+  J *e = ent(K_DIAGRAM, rid(v->a)), *r, *nodes; int x = U / 2, w = SW - U, y = TOP, bh = 2 * U + U / 4; char a[200], b[200], sub[420];
+  if (!e || !(r = jget(dia_rels(e), rid(v->b)))) { header("ElNotas", "Aquesta línia ja no hi és"); return; }
+  nodes = dia_nodes(e);
+  md_plain(gsd(jget(nodes, gsd(r, "from")), "text"), a, sizeof(a)); md_plain(gsd(jget(nodes, gsd(r, "to")), "text"), b, sizeof(b));
+  snprintf(sub, sizeof(sub), "%s %s %s", a, gb(r, "directed") ? "→" : "—", b);
+  header("Línia", sub);
+  { char lab[200]; md_plain(gsd(r, "label"), lab, sizeof(lab)); ui_row(x, y, w, 3 * U - U / 4, "Etiqueta", lab[0] ? lab : "Sense etiqueta", NULL, A_R2_LABEL, 0); y += 3 * U + U / 4; }
+  button(x, y, w, bh, gb(r, "directed") ? "Treu-li la fletxa" : "Posa-hi fletxa", 0, A_R2_DIR, 0); y += bh + U / 2;
+  button(x, y, w, bh, "Inverteix el sentit", 0, A_R2_SWAP, 0); y += bh + U / 2;
+  button(x, y, w, bh, "Esborra la línia", 0, A_R2_DEL, 0);
+}
+static void v_diamenu(View *v) {
+  J *e = ent(K_DIAGRAM, rid(v->a)); int x = U / 2, w = SW - U, y = TOP, bh = 2 * U + U / 4, i, n = 0; char t[300];
+  if (!e) { header("ElNotas", "Aquest diagrama ja no existeix"); return; }
+  header(gsd(e, "name"), "Opcions del diagrama");
+  button(x, y, w, bh, "Canvia el nom", 0, A_DM_RENAME, 0); y += bh + U / 2;
+  collect_ctxs(); t[0] = 0;
+  for (i = 0; i < nctxs; i++) if (ctx_has(ctxs[i], "diagram", gsd(e, "id"))) { snprintf(t + strlen(t), sizeof(t) - strlen(t), "%s%s", n ? ", " : "", gsd(ctxs[i], "name")); n++; }
+  ui_row(x, y, w, 3 * U, "Contextos", n ? t : "En cap context", NULL, A_DM_CTX, 0); y += 3 * U + U / 2;
+  button(x, y, w, bh, "Esborra el diagrama", 0, A_DM_DEL, 0);
 }
 
 /* ═══════════════════════════ calendari: un dia i un esdeveniment ═══════════════════════════ */
@@ -1164,7 +1264,7 @@ static void on_new_note(const char *t) {
   db_save();
   push(V_NOTE, ref(gsd(e, "id")), 0, 0, NULL);
 }
-static int newCtxNote = -1;
+static int newCtxNote = -1, newCtxKind;                  /* l'element que hi entra (nota o diagrama), si n'hi ha */
 static void on_new_ctx(const char *t) {
   char buf[400]; char *n; J *c, *dv;
   snprintf(buf, sizeof(buf), "%s", t); n = trim(buf);
@@ -1172,7 +1272,7 @@ static void on_new_ctx(const char *t) {
   c = jnew(J_OBJ); jpush(c, "id", jstr(uuid())); jpush(c, "name", jstr(n));
   dv = jnew(J_OBJ); jpush(dv, "type", jstr("context")); jpush(c, "defaultView", dv);
   jpush(c, "items", jnew(J_ARR));
-  if (newCtxNote >= 0 && ent(K_NOTE, rid(newCtxNote))) jpush(ga(c, "items"), NULL, refobj("note", rid(newCtxNote)));
+  if (newCtxNote >= 0 && ent(newCtxKind ? K_DIAGRAM : K_NOTE, rid(newCtxNote))) jpush(ga(c, "items"), NULL, refobj(newCtxKind ? "diagram" : "note", rid(newCtxNote)));
   jpush(c, "updatedAt", jnum(now_ms())); jpush(c, "revision", jstr(uuid()));
   ent_add(K_CONTEXT, c); db_save(); draw(1);
 }
@@ -1196,6 +1296,58 @@ static void on_del_note(void) {
   ent_del(e);
   for (i = 0; i < db.n; i++) if (db.f[i].kind == K_CONTEXT && db.f[i].e && ctx_remove_ref(db.f[i].e, "note", id)) stamp(db.f[i].e);
   db_save(); POP(); POP(); draw(1);
+}
+static void on_new_dia(const char *t) {
+  char buf[400]; char *n; J *e;
+  snprintf(buf, sizeof(buf), "%s", t); n = trim(buf);
+  if (!*n) return;
+  e = jnew(J_OBJ); jpush(e, "id", jstr(uuid())); jpush(e, "name", jstr(n)); jpush(e, "nodes", jnew(J_OBJ)); jpush(e, "relations", jnew(J_OBJ));
+  jpush(e, "updatedAt", jnum(now_ms())); jpush(e, "revision", jstr(uuid()));
+  ent_add(K_DIAGRAM, e);
+  if (newNoteCtx >= 0) { J *c = ent(K_CONTEXT, rid(newNoteCtx)), *a = ga(c, "items"); if (a) { jpush(a, NULL, refobj("diagram", gsd(e, "id"))); stamp(c); } }
+  db_save(); dmode = 0;
+  push(V_DIAGRAM, ref(gsd(e, "id")), 0, 0, NULL);
+}
+static int curDia = -1, curNode = -1, curRel = -1;
+static void on_rename_dia(const char *t) {
+  char buf[400]; char *n; J *e = ent(K_DIAGRAM, rid(curDia));
+  snprintf(buf, sizeof(buf), "%s", t); n = trim(buf);
+  if (!e || !*n || !strcmp(n, gsd(e, "name"))) return;
+  jset(e, "name", jstr(n)); dia_changed(e); draw(1);
+}
+static void on_del_dia(void) {
+  J *e = ent(K_DIAGRAM, rid(curDia)); char id[200]; int i;
+  if (!e) return;
+  snprintf(id, sizeof(id), "%s", gsd(e, "id"));
+  ent_del(e);
+  for (i = 0; i < db.n; i++) if (db.f[i].kind == K_CONTEXT && db.f[i].e && ctx_remove_ref(db.f[i].e, "diagram", id)) stamp(db.f[i].e);
+  db_save(); POP(); POP(); draw(1);
+}
+static void on_node_new(const char *t) {                 /* el text: ara toca on va */
+  snprintf(dText, sizeof(dText), "%s", t); dmode = 1; dDia = curDia; draw(1);
+}
+static void on_node_text(const char *t) {
+  J *e = ent(K_DIAGRAM, rid(curDia)), *nd = jget(dia_nodes(e), rid(curNode));
+  if (!nd || !strcmp(gsd(nd, "text"), t)) return;
+  jset(nd, "text", jstr(t)); dia_changed(e); draw(1);
+}
+static void on_node_del(void) {                          /* com removeNodes: fora el pòsit i les línies que hi toquen */
+  J *e = ent(K_DIAGRAM, rid(curDia)), *rels = dia_rels(e); char id[200]; int i;
+  if (!e || !jget(dia_nodes(e), rid(curNode))) return;
+  snprintf(id, sizeof(id), "%s", rid(curNode));
+  jdel(dia_nodes(e), id);
+  for (i = 0; rels && i < rels->n; i++) if (!strcmp(gsd(rels->v[i], "from"), id) || !strcmp(gsd(rels->v[i], "to"), id)) { jdel(rels, rels->k[i]); i--; }
+  dia_changed(e); POP(); draw(1);
+}
+static void on_rel_label(const char *t) {
+  J *e = ent(K_DIAGRAM, rid(curDia)), *r = jget(dia_rels(e), rid(curRel));
+  if (!r || !strcmp(gsd(r, "label"), t)) return;
+  jset(r, "label", jstr(t)); dia_changed(e); draw(1);
+}
+static void on_rel_del(void) {
+  J *e = ent(K_DIAGRAM, rid(curDia));
+  if (!e || !jget(dia_rels(e), rid(curRel))) return;
+  jdel(dia_rels(e), rid(curRel)); dia_changed(e); POP(); draw(1);
 }
 static int addBox;
 static void on_add_line(const char *t) {
@@ -1333,6 +1485,9 @@ static void mod_draw(View *v) {
     case V_ROUTINE: v_routine(v); break;
     case V_DATA: v_data(v); break;
     case V_CTXMENU: v_ctxmenu(v); break;
+    case V_NODE: v_node(v); break;
+    case V_REL: v_rel(v); break;
+    case V_DIAMENU: v_diamenu(v); break;
   }
 }
 static void line_op(View *v, int a) {
@@ -1381,11 +1536,11 @@ static void mod_action(View *v, int a, int arg) {
     case A_TAB: v->sel = arg; v->page = 0; draw(0); break;
     case A_DATA: push(V_DATA, 0, 0, 0, NULL); break;
     case A_OPENCTX: push(V_CTX, arg, 0, 0, NULL); break;
-    case A_NEWCTX: newCtxNote = v->type == V_NOTECTX ? arg : -1; ask("Nom del context", "", on_new_ctx); break;
+    case A_NEWCTX: newCtxNote = v->type == V_NOTECTX ? arg : -1; newCtxKind = v->type == V_NOTECTX ? v->b : 0; ask("Nom del context", "", on_new_ctx); break;
     case A_CTXMENU: push(V_CTXMENU, arg, 0, 0, NULL); break;
     case A_C_RENAME: curCtx = arg; ask("Nom del context", gsd(ent(K_CONTEXT, rid(arg)), "name"), on_rename_ctx); break;
     case A_C_DEL: { static char m[300]; curCtx = arg; snprintf(m, sizeof(m), "S'esborrarà el context «%s». Les notes no s'esborren.", gsd(ent(K_CONTEXT, rid(arg)), "name")); confirm("Esborra el context", m, "Esborra", on_del_ctx); break; }
-    case A_OPENITEM: push(arg & 1 ? V_DIAGRAM : V_NOTE, arg >> 1, 0, 0, NULL); break;
+    case A_OPENITEM: dmode = 0; push(arg & 1 ? V_DIAGRAM : V_NOTE, arg >> 1, 0, 0, NULL); break;
     case A_NEWNOTE: newNoteCtx = arg; ask("Nom de la nota", "", on_new_note); break;
     case A_TOGGLE: {
       J *e = ent(K_NOTE, rid(v->a)); int k;
@@ -1397,15 +1552,16 @@ static void mod_action(View *v, int a, int arg) {
     case A_LINE: push(V_LINE, v->a, arg, 0, NULL); break;
     case A_ADDBOX: case A_ADDTEXT: curNote = arg; addBox = a == A_ADDBOX; ask(addBox ? "Casella nova" : "Text nou", "", on_add_line); break;
     case A_L_EDIT: case A_L_BELOW: case A_L_CHILD: case A_L_CONVERT: case A_L_UP: case A_L_DOWN: case A_L_IN: case A_L_OUT: case A_L_DEL: line_op(v, a); break;
-    case A_L_LINK: push(arg & 1 ? V_DIAGRAM : V_NOTE, arg >> 1, 0, 0, NULL); break;
+    case A_L_LINK: dmode = 0; push(arg & 1 ? V_DIAGRAM : V_NOTE, arg >> 1, 0, 0, NULL); break;
     case A_NOTEMENU: push(V_NOTEMENU, arg, 0, 0, NULL); break;
     case A_N_RENAME: curNote = arg; ask("Nom de la nota", gsd(ent(K_NOTE, rid(arg)), "name"), on_rename_note); break;
     case A_N_DEL: { static char m[300]; curNote = arg; snprintf(m, sizeof(m), "S'esborrarà la nota «%s» i es traurà dels seus contextos.", gsd(ent(K_NOTE, rid(arg)), "name")); confirm("Esborra la nota", m, "Esborra", on_del_note); break; }
     case A_N_CTX: push(V_NOTECTX, arg, 0, 0, NULL); break;
     case A_CTXTOGGLE: {
       J *c = ent(K_CONTEXT, rid(arg)); const char *id = rid(v->a);
+      const char *kind = v->b ? "diagram" : "note";
       if (!c || !ga(c, "items")) break;
-      if (ctx_has(c, "note", id)) ctx_remove_ref(c, "note", id); else jpush(ga(c, "items"), NULL, refobj("note", id));
+      if (ctx_has(c, kind, id)) ctx_remove_ref(c, kind, id); else jpush(ga(c, "items"), NULL, refobj(kind, id));
       stamp(c); db_save(); draw(0); break;
     }
     case A_MONTH: { int y, m, d; dcivil(calMonth, &y, &m, &d); m += arg; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; } calMonth = dnum(y, m, 1); draw(0); break; }
@@ -1447,6 +1603,52 @@ static void mod_action(View *v, int a, int arg) {
       confirm("Importa la còpia", m, "Importa", do_import); break;
     }
     case A_ZOOM: v->sel = !v->sel; v->page = 0; draw(1); break;
+    case A_NEWDIA: newNoteCtx = arg; ask("Nom del diagrama", "", on_new_dia); break;
+    case A_D_ADD: curDia = v->a; ask("Text del pòsit", "", on_node_new); break;
+    case A_D_CANCEL: dmode = 0; draw(0); break;
+    case A_D_MENU: push(V_DIAMENU, v->a, 0, 0, NULL); break;
+    case A_D_CELL: {                                     /* la casella tocada → posició al diagrama */
+      J *e = ent(K_DIAGRAM, rid(v->a)), *nodes = dia_nodes(e); int c = arg % vCols, r = arg / vCols;
+      long long px = (long long)floor(vMinx + (vAx + c * vCell + vCell / 2 - vOx) / vS + 0.5), py = (long long)floor(vMiny + (vAy + r * vCell + vCell / 2 - vOy) / vS + 0.5);
+      if (!nodes) break;
+      if (dmode == 1) {
+        J *nd = jnew(J_OBJ); const char *nid = uuid();
+        jpush(nd, "id", jstr(nid)); jpush(nd, "text", jstr(dText)); jpush(nd, "positionX", jnum(px)); jpush(nd, "positionY", jnum(py)); jpush(nd, "done", jbool(0));
+        jpush(nodes, nid, nd);
+      } else if (dmode == 2) {
+        J *nd = jget(nodes, rid(dNode));
+        if (nd) { jset(nd, "positionX", jnum(px)); jset(nd, "positionY", jnum(py)); }
+      }
+      dmode = 0; dia_changed(e); draw(0); break;
+    }
+    case A_D_NODE:
+      if (dmode == 3) {                                  /* uneix dNode amb aquest, amb fletxa, com la web */
+        J *e = ent(K_DIAGRAM, rid(v->a)), *rels = dia_rels(e), *r; const char *rid2;
+        if (arg == dNode) { say("Toca un altre pòsit."); break; }
+        if (!rels) break;
+        r = jnew(J_OBJ); rid2 = uuid();
+        jpush(r, "id", jstr(rid2)); jpush(r, "from", jstr(rid(dNode))); jpush(r, "to", jstr(rid(arg))); jpush(r, "directed", jbool(1)); jpush(r, "label", jstr(""));
+        jpush(rels, rid2, r);
+        dmode = 0; dia_changed(e); draw(0); break;
+      }
+      push(V_NODE, v->a, arg, 0, NULL); break;
+    case A_P_TEXT: curDia = v->a; curNode = v->b; ask("Text del pòsit", gsd(jget(dia_nodes(ent(K_DIAGRAM, rid(v->a))), rid(v->b)), "text"), on_node_text); break;
+    case A_P_DONE: { J *e = ent(K_DIAGRAM, rid(v->a)), *nd = jget(dia_nodes(e), rid(v->b)); if (!nd) break; jset(nd, "done", jbool(!gb(nd, "done"))); dia_changed(e); draw(0); break; }
+    case A_P_MOVE: case A_P_LINK: dmode = a == A_P_MOVE ? 2 : 3; dNode = v->b; dDia = v->a; POP(); draw(1); break;
+    case A_P_DEL: curDia = v->a; curNode = v->b; confirm("Esborra el pòsit", "S'esborrarà el pòsit i les línies que hi arriben.", "Esborra", on_node_del); break;
+    case A_P_REL: push(V_REL, v->a, arg, 0, NULL); break;
+    case A_R2_LABEL: curDia = v->a; curRel = v->b; ask("Etiqueta de la línia", gsd(jget(dia_rels(ent(K_DIAGRAM, rid(v->a))), rid(v->b)), "label"), on_rel_label); break;
+    case A_R2_DIR: case A_R2_SWAP: {
+      J *e = ent(K_DIAGRAM, rid(v->a)), *r = jget(dia_rels(e), rid(v->b));
+      if (!r) break;
+      if (a == A_R2_DIR) jset(r, "directed", jbool(!gb(r, "directed")));
+      else { char f[200]; snprintf(f, sizeof(f), "%s", gsd(r, "from")); jset(r, "from", jstr(gsd(r, "to"))); jset(r, "to", jstr(f)); }
+      dia_changed(e); draw(0); break;
+    }
+    case A_R2_DEL: curDia = v->a; curRel = v->b; confirm("Esborra la línia", "S'esborrarà aquesta línia entre els dos pòsits.", "Esborra", on_rel_del); break;
+    case A_DM_RENAME: curDia = v->a; ask("Nom del diagrama", gsd(ent(K_DIAGRAM, rid(v->a)), "name"), on_rename_dia); break;
+    case A_DM_CTX: push(V_NOTECTX, v->a, 1, 0, NULL); break;
+    case A_DM_DEL: { static char m[300]; curDia = v->a; snprintf(m, sizeof(m), "S'esborrarà el diagrama «%s» i es traurà dels seus contextos.", gsd(ent(K_DIAGRAM, rid(v->a)), "name")); confirm("Esborra el diagrama", m, "Esborra", on_del_dia); break; }
   }
 }
 static void mod_open(View *v) { v->sel = TAB_NOTES; v->page = 0; mkdir(FOLDER, 0777); db_load(); }
